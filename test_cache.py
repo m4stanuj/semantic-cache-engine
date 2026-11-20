@@ -2,7 +2,18 @@
 Tests for Semantic Cache Engine
 """
 import pytest
-from cache import cache_wrap
+from cache import SemanticCache, cache_wrap
+
+
+class FakeCache:
+    def __init__(self):
+        self.stored = {}
+
+    def get(self, query):
+        return self.stored.get(query)
+
+    def put(self, query, response):
+        self.stored[query] = response
 
 
 class TestSemanticCache:
@@ -50,16 +61,6 @@ class TestSemanticCache:
 
     def test_cache_wrap_decorator_hits_before_calling_function(self):
         """Decorator should return cached responses without calling the wrapped function."""
-        class FakeCache:
-            def __init__(self):
-                self.stored = {}
-
-            def get(self, query):
-                return self.stored.get(query)
-
-            def put(self, query, response):
-                self.stored[query] = response
-
         fake = FakeCache()
         calls = {"count": 0}
 
@@ -71,3 +72,24 @@ class TestSemanticCache:
         assert ask("hello") == "answer:hello"
         assert ask("hello") == "answer:hello"
         assert calls["count"] == 1
+
+    @pytest.mark.parametrize("make_decorator", [SemanticCache.wrap, cache_wrap])
+    def test_decorators_bypass_cache_for_extra_arguments(self, make_decorator):
+        fake = FakeCache()
+        calls = []
+
+        def ask(prompt, model="default", *, language="en"):
+            calls.append((model, language))
+            return f"{prompt}:{model}:{language}"
+
+        if make_decorator is SemanticCache.wrap:
+            wrapped = make_decorator(fake, ask)
+        else:
+            wrapped = make_decorator(fake)(ask)
+
+        assert wrapped("hello", "first") == "hello:first:en"
+        assert fake.stored == {}
+        assert wrapped("hello") == "hello:default:en"
+        assert wrapped("hello", model="second", language="fr") == "hello:second:fr"
+        assert wrapped("hello") == "hello:default:en"
+        assert calls == [("first", "en"), ("default", "en"), ("second", "fr")]

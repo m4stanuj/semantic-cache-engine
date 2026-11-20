@@ -169,16 +169,7 @@ class SemanticCache:
 
     def wrap(self, func):
         """Decorator method for caching single-prompt LLM functions."""
-        @functools.wraps(func)
-        def wrapper(query: str, *args, **kwargs):
-            cached = self.get(query)
-            if cached is not None:
-                return cached
-            response = func(query, *args, **kwargs)
-            self.put(query, response)
-            return response
-
-        return wrapper
+        return cache_wrap(self)(func)
     
     def __repr__(self):
         return (
@@ -190,7 +181,10 @@ class SemanticCache:
 
 def cache_wrap(cache_instance: SemanticCache):
     """
-    Decorator for caching LLM function calls.
+    Decorator for caching single-prompt LLM calls.
+
+    Calls with extra positional or keyword arguments bypass the cache because
+    those arguments may change the response and the key only uses the prompt.
     
     Usage:
         cache = SemanticCache()
@@ -202,10 +196,13 @@ def cache_wrap(cache_instance: SemanticCache):
     def decorator(func):
         @functools.wraps(func)
         def wrapper(query: str, *args, **kwargs):
+            if args or kwargs:
+                return func(query, *args, **kwargs)
+
             cached = cache_instance.get(query)
             if cached is not None:
                 return cached
-            response = func(query, *args, **kwargs)
+            response = func(query)
             cache_instance.put(query, response)
             return response
         return wrapper
