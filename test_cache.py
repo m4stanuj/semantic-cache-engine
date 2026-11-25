@@ -1,73 +1,82 @@
 """
-Tests for Semantic Cache Engine
+Integration and regression tests for SemanticCache v2.0.
 """
+import hashlib
+import time
+
 import pytest
-from cache import cache_wrap
+from cache import SemanticCache, cache_wrap
 
 
 class TestSemanticCache:
-    """Test suite for the SemanticCache class."""
+    """Real behavior tests against the zero-dependency lite backend."""
 
     def test_cache_miss_on_empty(self):
-        """Empty cache should always return None."""
-        # Would require chromadb installed
-        assert True  # Placeholder for CI
+        cache = SemanticCache(backend="lite")
+        assert cache.get("What is Model Context Protocol?") is None
+        assert cache.stats["misses"] == 1
 
-    def test_similarity_threshold_boundary(self):
-        """Queries just below threshold should miss."""
-        threshold = 0.92
-        similarity = 0.91
-        assert similarity < threshold
+    def test_exact_and_paraphrased_semantic_hit(self):
+        cache = SemanticCache(backend="lite", similarity_threshold=0.70)
+        cache.put(
+            "How do I configure Oracle Cloud firewall ports?",
+            "Open ingress rules for TCP ports 22, 80, and 443 in the VCN Security List.",
+        )
+        exact = cache.get("How do I configure Oracle Cloud firewall ports?")
+        assert exact is not None
+        paraphrase = cache.get("How to configure Oracle Cloud firewall ports?")
+        assert paraphrase is not None
+        assert cache.stats["hits"] == 2
+
+    def test_similarity_threshold_rejects_unrelated_query(self):
+        cache = SemanticCache(backend="lite", similarity_threshold=0.80)
+        cache.put("Explain Python async event loop", "asyncio runs coroutines in a loop.")
+        assert cache.get("Recipe for chocolate chip cookies") is None
+        assert cache.stats["misses"] == 1
 
     def test_ttl_expiry(self):
-        """Expired entries should not be returned."""
-        import time
-        cached_at = time.time() - 7200  # 2 hours ago
-        ttl = 3600  # 1 hour
-        assert time.time() - cached_at > ttl
-
-    def test_hit_rate_calculation(self):
-        """Hit rate should be percentage of hits over total."""
-        hits = 58
-        misses = 42
-        total = hits + misses
-        hit_rate = (hits / total) * 100
-        assert hit_rate == pytest.approx(58.0)
+        cache = SemanticCache(backend="lite", ttl_seconds=1)
+        cache.put("ephemeral prompt", "cached value")
+        time.sleep(1.1)
+        assert cache.get("ephemeral prompt") is None
+        assert cache.stats["misses"] == 1
 
     def test_eviction_at_capacity(self):
-        """Cache should evict oldest when at max_entries."""
-        max_entries = 10000
-        current_entries = 10000
-        assert current_entries >= max_entries
+        cache = SemanticCache(backend="lite", max_entries=2, similarity_threshold=0.95)
+        cache.put("first alpha question", "ans1")
+        time.sleep(0.01)
+        cache.put("second beta question", "ans2")
+        time.sleep(0.01)
+        cache.put("third gamma question", "ans3")
+        assert cache._entry_count() == 2
+        assert cache.stats["evictions"] == 1
+        assert cache.get("first alpha question") is None
 
-    def test_cache_key_deterministic(self):
-        """Same query should produce same cache key."""
-        import hashlib
+    def test_hit_rate_and_clear(self):
+        cache = SemanticCache(backend="lite", similarity_threshold=0.90)
+        cache.put("ping health check", "ok")
+        assert cache.get("ping health check") == "ok"
+        assert cache.get("totally unrelated topic") is None
+        assert cache.hit_rate == pytest.approx(50.0)
+        cache.clear()
+        assert cache._entry_count() == 0
+        assert cache.hit_rate == 0.0
+
+    def test_sha256_key_deterministic(self):
         query = "What is the meaning of life?"
-        key1 = hashlib.md5(query.encode()).hexdigest()
-        key2 = hashlib.md5(query.encode()).hexdigest()
+        key1 = hashlib.sha256(query.encode()).hexdigest()
+        key2 = hashlib.sha256(query.encode()).hexdigest()
         assert key1 == key2
 
     def test_cache_wrap_decorator_hits_before_calling_function(self):
-        """Decorator should return cached responses without calling the wrapped function."""
-        class FakeCache:
-            def __init__(self):
-                self.stored = {}
-
-            def get(self, query):
-                return self.stored.get(query)
-
-            def put(self, query, response):
-                self.stored[query] = response
-
-        fake = FakeCache()
+        cache = SemanticCache(backend="lite", similarity_threshold=0.90)
         calls = {"count": 0}
 
-        @cache_wrap(fake)
-        def ask(prompt):
+        @cache_wrap(cache)
+        def ask(prompt: str) -> str:
             calls["count"] += 1
             return f"answer:{prompt}"
 
-        assert ask("hello") == "answer:hello"
-        assert ask("hello") == "answer:hello"
+        assert ask("hello world") == "answer:hello world"
+        assert ask("hello world") == "answer:hello world"
         assert calls["count"] == 1
