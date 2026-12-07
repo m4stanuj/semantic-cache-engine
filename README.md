@@ -7,9 +7,12 @@
 [![Release](https://img.shields.io/github/v/release/m4stanuj/semantic-cache-engine?style=flat-square&color=00E5FF)](https://github.com/m4stanuj/semantic-cache-engine/releases)
 [![Stars](https://img.shields.io/github/stars/m4stanuj/semantic-cache-engine?style=flat-square&color=yellow)](https://github.com/m4stanuj/semantic-cache-engine/stargazers)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
-[![API Cost](https://img.shields.io/badge/API%20Savings-40--60%25-brightgreen?style=flat-square)]()
 
-**Cut your LLM API costs by 40–60% using semantic similarity matching. Zero-configuration drop-in for any Python AI project.**
+**Reuse semantically similar LLM responses via local embedding similarity. Zero-configuration drop-in cache layer for Python AI pipelines.**
+
+<div align="center">
+  <img src="assets/cache-similarity-demo.gif" alt="Semantic Cache Engine Cosine Lookup Flow" width="95%" />
+</div>
 
 [How It Works](#how-it-works) · [Installation](#installation) · [Usage](#usage) · [Benchmarks](#benchmarks) · [Config](#configuration)
 
